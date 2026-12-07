@@ -4,7 +4,8 @@ import type { Task } from "@/data/task";
 export type SubscriptionResult =
   | { type: "success"; tasks: Task[] }
   | { type: "error"; kind: QueryErrorKind }
-  | { type: "not-ready" };
+  | { type: "not-ready" }
+  | { type: "not-authenticated" };
 
 export type OnSubscriptionChange = (result: SubscriptionResult) => void;
 export type Refresh = () => Promise<void>;

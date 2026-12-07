@@ -9,7 +9,7 @@ import { ObsidianIcon } from "../components/obsidian-icon";
 
 type RootProps = {
   name: string;
-  description: string;
+  description: React.ReactNode;
   deprecationMessage?: string;
 };
 

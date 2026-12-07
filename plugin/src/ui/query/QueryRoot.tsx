@@ -87,16 +87,21 @@ export const QueryRoot: React.FC<Props> = ({ query, warnings }) => {
     return () => window.clearInterval(id);
   }, [settings, refresh]);
 
+  const effectiveResult: SubscriptionResult =
+    result.type === "not-ready" && !settings.accessToken && !settings.refreshToken
+      ? { type: "not-authenticated" }
+      : result;
+
   return (
     <LazyMotion features={domAnimation}>
       <QueryHeader
-        title={getTitle(query, result)}
+        title={getTitle(query, effectiveResult)}
         isFetching={isFetching}
         refresh={refresh}
         refreshedTimestamp={refreshedTimestamp}
       />
       <QueryWarnings warnings={warnings} />
-      {hasFetchedOnce && <QueryResponseHandler result={result} query={query} />}
+      {hasFetchedOnce && <QueryResponseHandler result={effectiveResult} query={query} />}
     </LazyMotion>
   );
 };
@@ -127,6 +132,7 @@ const getTitle = (query: TaskQuery, result: SubscriptionResult): string => {
     case "success":
       return name.replace("{task_count}", result.tasks.length.toString());
     case "not-ready":
+    case "not-authenticated":
       return "";
     default: {
       const _: never = result;

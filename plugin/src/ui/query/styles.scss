@@ -290,3 +290,11 @@
 .google-tasks-query-error {
   --google-tasks-callout-color: rgba(var(--color-red-rgb), 0.2);
 }
+
+.google-tasks-not-authenticated {
+  --google-tasks-callout-color: rgba(var(--color-yellow-rgb), 0.2);
+
+  .google-tasks-not-authenticated-actions {
+    margin-top: 0.75em;
+  }
+}

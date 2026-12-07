@@ -3,6 +3,13 @@ export type Translations = {
     migrationFailed: string;
   };
   settings: {
+    authentication: {
+      credentialsHint: {
+        before: string;
+        linkText: string;
+        after: string;
+      };
+    };
     general: {
       header: string;
       links: {
@@ -209,6 +216,11 @@ export type Translations = {
         unauthorized: string;
         serverError: string;
         unknown: string;
+      };
+      notAuthenticated: {
+        header: string;
+        message: string;
+        openSettingsButton: string;
       };
       parsingError: {
         header: string;

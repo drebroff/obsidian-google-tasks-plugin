@@ -38,11 +38,13 @@ type Props = {
   plugin: GoogleTasksPlugin;
 };
 
+export const GOOGLE_CLOUD_CONSOLE_CLIENTS_URL = "https://console.cloud.google.com/auth/clients";
+
 type SettingsKeys<V> = {
   [K in keyof Settings]: Settings[K] extends V ? K : never;
 }[keyof Settings];
 
-const SettingsRoot: React.FC<Props> = ({ plugin }) => {
+export const SettingsRoot: React.FC<Props> = ({ plugin }) => {
   const settings = useSettingsStore();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
@@ -88,13 +90,31 @@ const SettingsRoot: React.FC<Props> = ({ plugin }) => {
 
   const handleLogout = async () => {
     await plugin.services.auth.logout();
+    plugin.services.tasks.markUnauthenticated();
     new Notice("Disconnected from Google Tasks.");
   };
+
+  const authI18n = t().settings.authentication;
 
   return (
     <PluginContext.Provider value={plugin}>
       <div className="google-tasks-settings">
         <h2>Google Tasks Authentication</h2>
+        <p className="setting-item-description google-tasks-auth-help">
+          {authI18n.credentialsHint.before}
+          <a
+            href={GOOGLE_CLOUD_CONSOLE_CLIENTS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(event) => {
+              event.preventDefault();
+              window.open(GOOGLE_CLOUD_CONSOLE_CLIENTS_URL, "_blank");
+            }}
+          >
+            {authI18n.credentialsHint.linkText}
+          </a>
+          {authI18n.credentialsHint.after}
+        </p>
         <Setting.Root name="Client ID" description="OAuth 2.0 Client ID from Google Cloud Console.">
           <input
             type="text"

@@ -36,6 +36,7 @@ export class GoogleTasksAdapter {
     new SubscriptionManager<Subscription>();
 
   private hasSynced = false;
+  private isUnauthenticated = false;
 
   public actions = {
     toggleTask: async (id: TaskId, currentStatus: "needsAction" | "completed") => {
@@ -100,8 +101,23 @@ export class GoogleTasksAdapter {
   }
 
   public async initialize(api: GoogleTasksApiClient) {
+    this.isUnauthenticated = false;
     this.api.insert(api);
     await this.sync();
+  }
+
+  /**
+   * Clears cached API state and notifies active query subscriptions that authentication is required.
+   */
+  public markUnauthenticated(): void {
+    this.api.clear();
+    this.hasSynced = false;
+    this.isUnauthenticated = true;
+    this.tasks.clear();
+    this.taskLists.replaceAll([]);
+    for (const sub of this.subscriptions.list()) {
+      sub.callback({ type: "not-authenticated" });
+    }
   }
 
   public async sync(): Promise<void> {
@@ -161,6 +177,11 @@ export class GoogleTasksAdapter {
     callback: OnSubscriptionChange,
   ): [UnsubscribeCallback, Refresh] {
     const update = async () => {
+      if (this.isUnauthenticated) {
+        callback({ type: "not-authenticated" });
+        return;
+      }
+
       if (!this.hasSynced) {
         callback({ type: "not-ready" });
         await this.sync();
@@ -169,9 +190,6 @@ export class GoogleTasksAdapter {
 
       debug("Google Tasks: Refreshing...");
       await this.sync();
-      const hydrated = this.getHydratedTasks();
-      const filtered = filterAndSortTasks(hydrated, query);
-      callback({ type: "success", tasks: filtered });
     };
 
     const sub: Subscription = { query, callback, update };

@@ -5,6 +5,13 @@ export const en: Translations = {
     migrationFailed: "Failed to apply migrations. Check the console for details.",
   },
   settings: {
+    authentication: {
+      credentialsHint: {
+        before: "Create or manage your OAuth 2.0 credentials in the ",
+        linkText: "Google Cloud Console",
+        after: ".",
+      },
+    },
     general: {
       header: "General",
       links: {
@@ -232,6 +239,12 @@ export const en: Translations = {
           "The Google Tasks API has returned an error. Please check Google Tasks' status page: https://status.google.com/tasks/ and try again later.",
         unknown:
           "Unknown error occurred. Please check the Console in the Developer Tools window for more information",
+      },
+      notAuthenticated: {
+        header: "Not authenticated",
+        message:
+          "You are not authenticated with Google Tasks. Please authenticate in the plugin configuration.",
+        openSettingsButton: "Open plugin settings",
       },
       parsingError: {
         header: "Error: Query parsing failed",

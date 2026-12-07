@@ -15,6 +15,10 @@ export const QueryResponseHandler: React.FC<Props> = ({ result, query }) => {
     return <Displays.Error kind={result.kind} />;
   }
 
+  if (result.type === "not-authenticated") {
+    return <Displays.NotAuthenticated />;
+  }
+
   if (result.type === "not-ready") {
     return <Displays.NotReady />;
   }

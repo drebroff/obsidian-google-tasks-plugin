@@ -48,6 +48,29 @@ describe("GoogleTasksAdapter", () => {
       expect(captured.type).toBe("not-ready");
     });
 
+    it("should deliver not-authenticated result after markUnauthenticated and clear on initialize", async () => {
+      let captured: SubscriptionResult = { type: "success", tasks: [] };
+      const callback: OnSubscriptionChange = (r) => {
+        captured = r;
+      };
+
+      adapter.subscribe(baseQuery, callback);
+      adapter.markUnauthenticated();
+      expect(captured.type).toBe("not-authenticated");
+
+      // New subscriptions also receive not-authenticated while unauthenticated
+      let secondCaptured: SubscriptionResult = { type: "success", tasks: [] };
+      const [, refreshSecond] = adapter.subscribe(baseQuery, (r) => {
+        secondCaptured = r;
+      });
+      await refreshSecond();
+      expect(secondCaptured.type).toBe("not-authenticated");
+
+      // Initializing API clears unauthenticated state and delivers tasks
+      await adapter.initialize(mockApi);
+      expect(captured.type).toBe("success");
+    });
+
     it("should deliver success result with tasks after sync", async () => {
       const taskList = { id: "list-1", title: "My Tasks", updated: new Date().toISOString() };
       const googleTask = {
@@ -118,6 +141,39 @@ describe("GoogleTasksAdapter", () => {
       }
 
       expect(captured.current.tasks[0].status).toBe("completed");
+    });
+
+    it("should notify subscription once per refresh and surface sync errors", async () => {
+      const taskList = { id: "list-1", title: "My Tasks", updated: new Date().toISOString() };
+      const googleTask = {
+        id: "task-1",
+        title: "Test task",
+        notes: "Initial notes",
+        status: "needsAction" as const,
+        position: "00000000000000000000",
+        taskListId: "list-1",
+        updated: new Date().toISOString(),
+      };
+
+      vi.mocked(mockApi.getTaskLists).mockResolvedValue([taskList]);
+      vi.mocked(mockApi.getTasks).mockResolvedValue([googleTask]);
+
+      await adapter.initialize(mockApi);
+
+      const callback = vi.fn<OnSubscriptionChange>();
+      const [, refresh] = adapter.subscribe(baseQuery, callback);
+      await refresh();
+
+      callback.mockClear();
+
+      await refresh();
+      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback.mock.calls[0][0].type).toBe("success");
+
+      vi.mocked(mockApi.getTaskLists).mockRejectedValueOnce(new Error("Network failure"));
+      await refresh();
+      expect(callback).toHaveBeenCalledTimes(2);
+      expect(callback.mock.calls[1][0].type).toBe("error");
     });
   });
 });

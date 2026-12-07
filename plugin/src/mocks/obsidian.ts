@@ -12,9 +12,28 @@ export class App {}
 export class PluginSettingTab {}
 export class Setting {}
 
-export class MarkdownRenderChild {
+export class Component {
+  private cleanups: Array<() => void> = [];
+
+  load(): void {}
+
+  unload(): void {
+    for (const cleanup of this.cleanups) {
+      cleanup();
+    }
+    this.cleanups = [];
+  }
+
+  register(cb: () => void): void {
+    this.cleanups.push(cb);
+  }
+}
+
+// biome-ignore lint/style/useReactFunctionComponents: mock of Obsidian's Component subclass
+export class MarkdownRenderChild extends Component {
   containerEl: HTMLElement;
   constructor(containerEl: HTMLElement) {
+    super();
     this.containerEl = containerEl;
   }
 }
@@ -51,7 +70,15 @@ export class MarkdownRenderer {
     _sourcePath: string,
     _component: unknown,
   ): Promise<void> {
-    el.textContent = markdown;
+    // Obsidian's MarkdownRenderer appends paragraph elements to `el`.
+    for (const block of markdown.split(/\n{2,}/)) {
+      if (block.length === 0) {
+        continue;
+      }
+      const p = document.createElement("p");
+      p.textContent = block;
+      el.appendChild(p);
+    }
     return Promise.resolve();
   }
 }

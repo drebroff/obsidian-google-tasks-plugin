@@ -74,6 +74,7 @@ export default class GoogleTasksPlugin extends Plugin {
       await this.services.tasks.initialize(apiClient);
     } catch (err) {
       debug("Google Tasks: not authenticated or token expired", err);
+      this.services.tasks.markUnauthenticated();
     }
   }
 

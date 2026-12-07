@@ -7,6 +7,13 @@ const en = {
     migrationFailed: "Failed to apply migrations. Check the console for details."
   },
   settings: {
+    authentication: {
+      credentialsHint: {
+        before: "Create or manage your OAuth 2.0 credentials in the ",
+        linkText: "Google Cloud Console",
+        after: "."
+      }
+    },
     general: {
       header: "General",
       links: {
@@ -222,6 +229,11 @@ const en = {
         unauthorized: "The Google Tasks API request is missing or has the incorrect credentials. Please check the API token in the settings.",
         serverError: "The Google Tasks API has returned an error. Please check Google Tasks' status page: https://status.google.com/tasks/ and try again later.",
         unknown: "Unknown error occurred. Please check the Console in the Developer Tools window for more information"
+      },
+      notAuthenticated: {
+        header: "Not authenticated",
+        message: "You are not authenticated with Google Tasks. Please authenticate in the plugin configuration.",
+        openSettingsButton: "Open plugin settings"
       },
       parsingError: {
         header: "Error: Query parsing failed",
@@ -20775,7 +20787,10 @@ const makeContext = () => {
     }
     return ctx;
   };
-  return { Provider: context.Provider, use };
+  const useOptional = () => {
+    return reactExports.useContext(context);
+  };
+  return { Provider: context.Provider, use, useOptional };
 };
 const QueryContext = makeContext();
 const PluginContext = makeContext();
@@ -41523,13 +41538,14 @@ const renderContents = (content) => {
     content.children && content.children.length > 0 && /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { children: content.children.map((child) => renderContents(child)) })
   ] }, content.msg);
 };
-const Callout = ({ title, contents, iconId, className }) => {
-  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: `google-tasks-callout ${className}`, children: [
+const Callout = ({ title, contents, iconId, className, children }) => {
+  return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: classNames("google-tasks-callout", className), children: [
     /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "callout-header", children: [
       /* @__PURE__ */ jsxRuntimeExports.jsx(ObsidianIcon, { id: iconId, size: "l" }),
       /* @__PURE__ */ jsxRuntimeExports.jsx("span", { children: title })
     ] }),
-    contents && /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "callout-contents", children: contents.map((content) => renderContents(content)) })
+    contents && /* @__PURE__ */ jsxRuntimeExports.jsx("ul", { className: "callout-contents", children: contents.map((content) => renderContents(content)) }),
+    children
   ] });
 };
 const EmptyDisplay = ({ message }) => {
@@ -41902,6 +41918,9 @@ class Maybe {
   insert(val) {
     this.value = val;
   }
+  clear() {
+    this.value = void 0;
+  }
   hasValue() {
     return this.value !== void 0;
   }
@@ -41922,6 +41941,7 @@ class GoogleTasksAdapter {
     this.tasks = /* @__PURE__ */ new Map();
     this.subscriptions = new SubscriptionManager2();
     this.hasSynced = false;
+    this.isUnauthenticated = false;
     this.actions = {
       toggleTask: async (id2, currentStatus) => {
         const task = this.tasks.get(id2);
@@ -41974,8 +41994,22 @@ class GoogleTasksAdapter {
     return this.api.hasValue() && this.hasSynced;
   }
   async initialize(api) {
+    this.isUnauthenticated = false;
     this.api.insert(api);
     await this.sync();
+  }
+  /**
+   * Clears cached API state and notifies active query subscriptions that authentication is required.
+   */
+  markUnauthenticated() {
+    this.api.clear();
+    this.hasSynced = false;
+    this.isUnauthenticated = true;
+    this.tasks.clear();
+    this.taskLists.replaceAll([]);
+    for (const sub of this.subscriptions.list()) {
+      sub.callback({ type: "not-authenticated" });
+    }
   }
   async sync() {
     if (!this.api.hasValue()) {
@@ -42024,6 +42058,10 @@ class GoogleTasksAdapter {
   }
   subscribe(query, callback) {
     const update = async () => {
+      if (this.isUnauthenticated) {
+        callback({ type: "not-authenticated" });
+        return;
+      }
       if (!this.hasSynced) {
         callback({ type: "not-ready" });
         await this.sync();
@@ -42031,9 +42069,6 @@ class GoogleTasksAdapter {
       }
       debug("Google Tasks: Refreshing...");
       await this.sync();
-      const hydrated = this.getHydratedTasks();
-      const filtered = filterAndSortTasks(hydrated, query);
-      callback({ type: "success", tasks: filtered });
     };
     const sub = { query, callback, update };
     const unsub = this.subscriptions.subscribe(sub);
@@ -42133,29 +42168,45 @@ function createMinimalMotionComponent(Component, options) {
 }
 const MotionDiv = /* @__PURE__ */ createMinimalMotionComponent("div");
 const Markdown = ({ content, className }) => {
-  let renderChild;
-  try {
-    renderChild = RenderChildContext.use();
-  } catch {
-    renderChild = new obsidian.Component();
-  }
+  const contextRenderChild = RenderChildContext.useOptional();
+  const fallbackRenderChild = reactExports.useMemo(() => new obsidian.Component(), []);
+  const renderChild = contextRenderChild ?? fallbackRenderChild;
   const ref = reactExports.useRef(null);
+  const renderQueueRef = reactExports.useRef(Promise.resolve());
   reactExports.useEffect(() => {
-    const renderMarkdown = async () => {
-      if (ref.current === null) {
-        return;
-      }
-      await obsidian.MarkdownRenderer.renderMarkdown(content, ref.current, "", renderChild);
-      if (ref.current.childElementCount > 1) {
-        return;
-      }
-      const markdownContent = ref.current.querySelector("p");
-      if (markdownContent !== null) {
-        markdownContent.parentElement?.removeChild(markdownContent);
-        ref.current.innerHTML = markdownContent.innerHTML;
-      }
+    if (contextRenderChild !== void 0) {
+      return;
+    }
+    fallbackRenderChild.load();
+    return () => {
+      fallbackRenderChild.unload();
     };
-    renderMarkdown();
+  }, [contextRenderChild, fallbackRenderChild]);
+  reactExports.useEffect(() => {
+    let cancelled = false;
+    renderQueueRef.current = renderQueueRef.current.then(async () => {
+      const el = ref.current;
+      if (cancelled || el === null) {
+        return;
+      }
+      el.replaceChildren();
+      try {
+        await obsidian.MarkdownRenderer.renderMarkdown(content, el, "", renderChild);
+      } catch (error) {
+        console.error("Failed to render markdown", error);
+        return;
+      }
+      if (cancelled) {
+        el.replaceChildren();
+        return;
+      }
+      if (el.childElementCount === 1 && el.firstElementChild?.tagName === "P") {
+        el.replaceChildren(...el.firstElementChild.childNodes);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [content, renderChild]);
   return /* @__PURE__ */ jsxRuntimeExports.jsx("div", { ref, className });
 };
@@ -42405,6 +42456,27 @@ const GroupedDisplay = ({ tasks }) => {
     ] }, group.header);
   }) });
 };
+function openPluginSettings(plugin) {
+  try {
+    plugin.app.setting?.open();
+    plugin.app.setting?.openTabById(plugin.manifest.id);
+  } catch {
+  }
+}
+const NotAuthenticatedDisplay = () => {
+  const i18n = t().query.displays.notAuthenticated;
+  const plugin = PluginContext.useOptional();
+  return /* @__PURE__ */ jsxRuntimeExports.jsx(
+    Callout,
+    {
+      className: "google-tasks-not-authenticated",
+      title: i18n.header,
+      iconId: "lucide-alert-triangle",
+      contents: [i18n.message],
+      children: plugin && /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "google-tasks-not-authenticated-actions", children: /* @__PURE__ */ jsxRuntimeExports.jsx("button", { type: "button", className: "mod-cta", onClick: () => openPluginSettings(plugin), children: i18n.openSettingsButton }) })
+    }
+  );
+};
 const NotReadyDisplay = () => {
   return null;
 };
@@ -42413,11 +42485,15 @@ const Displays = {
   Empty: EmptyDisplay,
   List: ListDisplay,
   Grouped: GroupedDisplay,
+  NotAuthenticated: NotAuthenticatedDisplay,
   NotReady: NotReadyDisplay
 };
 const QueryResponseHandler = ({ result, query }) => {
   if (result.type === "error") {
     return /* @__PURE__ */ jsxRuntimeExports.jsx(Displays.Error, { kind: result.kind });
+  }
+  if (result.type === "not-authenticated") {
+    return /* @__PURE__ */ jsxRuntimeExports.jsx(Displays.NotAuthenticated, {});
   }
   if (result.type === "not-ready") {
     return /* @__PURE__ */ jsxRuntimeExports.jsx(Displays.NotReady, {});
@@ -42492,18 +42568,19 @@ const QueryRoot = ({ query, warnings }) => {
     }, secondsToMillis(interval));
     return () => window.clearInterval(id2);
   }, [settings, refresh]);
+  const effectiveResult = result.type === "not-ready" && !settings.accessToken && !settings.refreshToken ? { type: "not-authenticated" } : result;
   return /* @__PURE__ */ jsxRuntimeExports.jsxs(LazyMotion, { features: domAnimation, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx(
       QueryHeader,
       {
-        title: getTitle(query, result),
+        title: getTitle(query, effectiveResult),
         isFetching,
         refresh,
         refreshedTimestamp
       }
     ),
     /* @__PURE__ */ jsxRuntimeExports.jsx(QueryWarnings, { warnings }),
-    hasFetchedOnce && /* @__PURE__ */ jsxRuntimeExports.jsx(QueryResponseHandler, { result, query })
+    hasFetchedOnce && /* @__PURE__ */ jsxRuntimeExports.jsx(QueryResponseHandler, { result: effectiveResult, query })
   ] });
 };
 const getAutorefreshInterval = (settings) => {
@@ -42528,6 +42605,7 @@ const getTitle = (query, result) => {
     case "success":
       return name.replace("{task_count}", result.tasks.length.toString());
     case "not-ready":
+    case "not-authenticated":
       return "";
     default: {
       throw new Error("Unknown result type");
@@ -42536,13 +42614,15 @@ const getTitle = (query, result) => {
 };
 class QueryInjector {
   constructor(plugin) {
-    this.onNewBlock = (source, el) => {
+    this.onNewBlock = (source, el, ctx) => {
       try {
         const [query, warnings] = parseQuery(source, taskQueryDefinition);
         warnings.forEach((warning) => {
           debugWarn("Query warning:", warning);
         });
-        this.mountReactQuery(query, el, warnings);
+        const renderChild = new obsidian.MarkdownRenderChild(el);
+        ctx?.addChild(renderChild);
+        this.mountReactQuery(query, el, warnings, renderChild);
       } catch (error) {
         console.error("Failed to parse query:", error);
         el.innerHTML = `<div class="gtasks-error">Error parsing query: ${error.message}</div>`;
@@ -42550,22 +42630,29 @@ class QueryInjector {
     };
     this.plugin = plugin;
   }
-  mountReactQuery(query, container, warnings) {
+  mountReactQuery(query, container, warnings, renderChild) {
     container.innerHTML = "";
     const rootDiv = document.createElement("div");
     container.appendChild(rootDiv);
     const root = ReactDOM.createRoot(rootDiv);
+    renderChild.register(() => {
+      root.unmount();
+    });
     root.render(
       React.createElement(
         PluginContext.Provider,
         { value: this.plugin },
         React.createElement(
-          QueryContext.Provider,
-          { value: query },
-          React.createElement(QueryRoot, {
-            query,
-            warnings
-          })
+          RenderChildContext.Provider,
+          { value: renderChild },
+          React.createElement(
+            QueryContext.Provider,
+            { value: query },
+            React.createElement(QueryRoot, {
+              query,
+              warnings
+            })
+          )
         )
       )
     );
@@ -43241,11 +43328,7 @@ const OnboardingModal = () => {
   const plugin = PluginContext.use();
   const openSettings = () => {
     modal.close();
-    try {
-      plugin.app.setting?.open();
-      plugin.app.setting?.openTabById(plugin.manifest.id);
-    } catch {
-    }
+    openPluginSettings(plugin);
   };
   return /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "onboarding-modal-root", style: { padding: "12px" }, children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("h3", { children: "Welcome to Google Tasks Sync!" }),
@@ -43554,7 +43637,7 @@ const makeServices = (plugin) => {
     tasks: new GoogleTasksAdapter()
   };
 };
-const BuildStamp = "v1.0.2-77797d2-261117T1423";
+const BuildStamp = "v1.1.0-2f76b8c-261207T1414";
 const AutoRefreshIntervalControl = ({ initialValue, onChange }) => {
   const [value, setValue] = reactExports.useState(`${initialValue}`);
   const onInputChange = (ev) => {
@@ -43646,6 +43729,7 @@ class SettingsTab extends obsidian.PluginSettingTab {
     this.reactRoot?.unmount();
   }
 }
+const GOOGLE_CLOUD_CONSOLE_CLIENTS_URL = "https://console.cloud.google.com/auth/clients";
 const SettingsRoot = ({ plugin }) => {
   const settings = useSettingsStore();
   const [isLoggingIn, setIsLoggingIn] = reactExports.useState(false);
@@ -43686,10 +43770,29 @@ const SettingsRoot = ({ plugin }) => {
   };
   const handleLogout = async () => {
     await plugin.services.auth.logout();
+    plugin.services.tasks.markUnauthenticated();
     new obsidian.Notice("Disconnected from Google Tasks.");
   };
+  const authI18n = t().settings.authentication;
   return /* @__PURE__ */ jsxRuntimeExports.jsx(PluginContext.Provider, { value: plugin, children: /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "google-tasks-settings", children: [
     /* @__PURE__ */ jsxRuntimeExports.jsx("h2", { children: "Google Tasks Authentication" }),
+    /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "setting-item-description google-tasks-auth-help", children: [
+      authI18n.credentialsHint.before,
+      /* @__PURE__ */ jsxRuntimeExports.jsx(
+        "a",
+        {
+          href: GOOGLE_CLOUD_CONSOLE_CLIENTS_URL,
+          target: "_blank",
+          rel: "noopener noreferrer",
+          onClick: (event) => {
+            event.preventDefault();
+            window.open(GOOGLE_CLOUD_CONSOLE_CLIENTS_URL, "_blank");
+          },
+          children: authI18n.credentialsHint.linkText
+        }
+      ),
+      authI18n.credentialsHint.after
+    ] }),
     /* @__PURE__ */ jsxRuntimeExports.jsx(Setting.Root, { name: "Client ID", description: "OAuth 2.0 Client ID from Google Cloud Console.", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
       "input",
       {
@@ -43871,6 +43974,7 @@ class GoogleTasksPlugin extends obsidian.Plugin {
       await this.services.tasks.initialize(apiClient);
     } catch (err) {
       debug("Google Tasks: not authenticated or token expired", err);
+      this.services.tasks.markUnauthenticated();
     }
   }
   async loadOptions() {

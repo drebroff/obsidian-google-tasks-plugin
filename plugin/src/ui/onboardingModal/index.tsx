@@ -1,6 +1,7 @@
 import type React from "react";
 
 import { ModalContext, PluginContext } from "@/ui/context";
+import { openPluginSettings } from "@/ui/openSettings";
 import "./styles.scss";
 
 type OnboardingProps = {
@@ -13,14 +14,7 @@ export const OnboardingModal: React.FC<OnboardingProps> = () => {
 
   const openSettings = () => {
     modal.close();
-    try {
-      // @ts-expect-error obsidian setting API
-      plugin.app.setting?.open();
-      // @ts-expect-error obsidian setting API
-      plugin.app.setting?.openTabById(plugin.manifest.id);
-    } catch {
-      // fallback
-    }
+    openPluginSettings(plugin);
   };
 
   return (

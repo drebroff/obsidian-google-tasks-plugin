@@ -446,6 +446,13 @@ body {
 
 .google-tasks-query-error {
   --google-tasks-callout-color: rgba(var(--color-red-rgb), 0.2);
+}
+
+.google-tasks-not-authenticated {
+  --google-tasks-callout-color: rgba(var(--color-yellow-rgb), 0.2);
+}
+.google-tasks-not-authenticated .google-tasks-not-authenticated-actions {
+  margin-top: 0.75em;
 }.modal-popover {
   overflow-y: auto;
 }
@@ -1048,6 +1055,11 @@ button.project-selector:hover, button.project-selector:focus {
   font-size: var(--font-small);
 }.mod-cta .setting-button-icon {
   margin-right: 0.5em;
+}
+
+.google-tasks-auth-help {
+  margin-top: -0.25em;
+  margin-bottom: 1em;
 }
 
 .setting-item-control .react-aria-TextField {

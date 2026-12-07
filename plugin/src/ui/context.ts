@@ -8,6 +8,7 @@ import type { TaskQuery } from "@/query/schema/tasks";
 type Context<T> = {
   Provider: Provider<T | undefined>;
   use: () => T;
+  useOptional: () => T | undefined;
 };
 
 const makeContext = <T>(): Context<T> => {
@@ -21,7 +22,10 @@ const makeContext = <T>(): Context<T> => {
 
     return ctx;
   };
-  return { Provider: context.Provider, use };
+  const useOptional = () => {
+    return useContext(context);
+  };
+  return { Provider: context.Provider, use, useOptional };
 };
 
 export const QueryContext = makeContext<TaskQuery>();

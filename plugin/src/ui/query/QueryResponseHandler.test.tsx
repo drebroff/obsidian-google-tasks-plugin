@@ -125,3 +125,15 @@ describe("QueryResponseHandler - not ready rendering", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe("QueryResponseHandler - not authenticated rendering", () => {
+  it("should render NotAuthenticatedDisplay for not-authenticated results", () => {
+    const result: SubscriptionResult = { type: "not-authenticated" };
+    const query = makeQuery({ filter: { status: "needsAction", due: "today" } });
+
+    render(<QueryResponseHandler result={result} query={query} />);
+
+    expect(screen.getByText("Not authenticated")).toBeInTheDocument();
+    expect(screen.getByText(/Please authenticate in the plugin configuration/)).toBeInTheDocument();
+  });
+});

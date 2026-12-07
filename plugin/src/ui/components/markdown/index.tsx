@@ -1,6 +1,6 @@
 import { Component, MarkdownRenderer } from "obsidian";
 import type React from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { RenderChildContext } from "@/ui/context";
 
@@ -10,35 +10,54 @@ interface MarkdownProps {
 }
 
 export const Markdown: React.FC<MarkdownProps> = ({ content, className }) => {
-  let renderChild: Component;
-  try {
-    renderChild = RenderChildContext.use();
-  } catch {
-    renderChild = new Component();
-  }
+  const contextRenderChild = RenderChildContext.useOptional();
+  const fallbackRenderChild = useMemo(() => new Component(), []);
+  const renderChild = contextRenderChild ?? fallbackRenderChild;
   const ref = useRef<HTMLDivElement>(null);
+  const renderQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
-    const renderMarkdown = async () => {
-      if (ref.current === null) {
-        return;
-      }
+    if (contextRenderChild !== undefined) {
+      return;
+    }
 
-      await MarkdownRenderer.renderMarkdown(content, ref.current, "", renderChild);
-
-      if (ref.current.childElementCount > 1) {
-        return;
-      }
-
-      const markdownContent = ref.current.querySelector("p");
-
-      if (markdownContent !== null) {
-        markdownContent.parentElement?.removeChild(markdownContent);
-        ref.current.innerHTML = markdownContent.innerHTML;
-      }
+    fallbackRenderChild.load();
+    return () => {
+      fallbackRenderChild.unload();
     };
+  }, [contextRenderChild, fallbackRenderChild]);
 
-    renderMarkdown();
+  useEffect(() => {
+    let cancelled = false;
+
+    renderQueueRef.current = renderQueueRef.current.then(async () => {
+      const el = ref.current;
+      if (cancelled || el === null) {
+        return;
+      }
+
+      // MarkdownRenderer.renderMarkdown appends to `el`, so clear prior output first.
+      el.replaceChildren();
+      try {
+        await MarkdownRenderer.renderMarkdown(content, el, "", renderChild);
+      } catch (error) {
+        console.error("Failed to render markdown", error);
+        return;
+      }
+
+      if (cancelled) {
+        el.replaceChildren();
+        return;
+      }
+
+      if (el.childElementCount === 1 && el.firstElementChild?.tagName === "P") {
+        el.replaceChildren(...el.firstElementChild.childNodes);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [content, renderChild]);
 
   return <div ref={ref} className={className} />;
